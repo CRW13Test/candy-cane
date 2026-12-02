@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Candy Cane Dash</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+/* =====================================================================
+   STEP 1 OF SETUP: PASTE YOUR FIREBASE CONFIG BETWEEN THE BRACES BELOW
+   (Firebase console > Project settings > Your apps > SDK setup and
+   configuration > "Config"). Make sure databaseURL is included.
+   Until you do this, the game runs in DEMO MODE: it saves only on the
+   device you are using and nobody else will see your moves.
+   ===================================================================== */
+const firebaseConfig = {
+  apiKey: "AIzaSyAeecPtNMLGVu68BT-zMg5y_CX6N6kU9Kk",
+  authDomain: "candy-cane-game.firebaseapp.com",
+  databaseURL: "https://candy-cane-game-default-rtdb.firebaseio.com",
+  projectId: "candy-cane-game",
+  storageBucket: "candy-cane-game.firebasestorage.app",
+  messagingSenderId: "385589106597",
+  appId: "1:385589106597:web:62acab788155a31b74ba4c"
+};
+
+/* Optional: change the game's name shown at the top of the page. */
+const GAME_TITLE = "Candy Cane Dash";
+
+/* Optional: change this to run a brand-new, separate game next year
+   without deleting this one (e.g. "candyCaneGame2027"). */
+const GAME_ID = "candyCaneGame";
+</script>
+<style>
+  :root{
+    --pine:#0e3b2c; --pine-2:#14523d; --pine-3:#1d6b50;
+    --red:#d7192f; --red-dark:#9e0f20; --cream:#fffaf0; --ink:#23201c;
+    --muted:#6b645a; --gold:#f2b632; --line:#e8dfcf;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:"Nunito",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(circle at 12% 18%, rgba(255,255,255,.07) 0 2px, transparent 3px) 0 0/90px 90px,
+      radial-gradient(circle at 60% 70%, rgba(255,255,255,.06) 0 1.5px, transparent 2.5px) 0 0/70px 70px,
+      linear-gradient(180deg,var(--pine) 0%, #0a2c21 100%);
+    min-height:100vh;
+  }
+  h1,h2,h3{font-family:"Fredoka","Nunito",sans-serif;margin:0}
+  button,input,select{font:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 18px 48px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  header h1{color:var(--cream);font-size:clamp(28px,4vw,42px);letter-spacing:.5px}
+  header h1 span{color:#ff6b7d}
+  .conn{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.1);color:var(--cream);font-size:14px;font-weight:600}
+  .conn i{width:9px;height:9px;border-radius:50%;background:#9aa;display:inline-block}
+  .conn.live i{background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
+  .conn.off i{background:#f87171}
+  .conn.demo i{background:var(--gold)}
+
+  .demo-banner{background:var(--gold);color:#3b2a00;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-weight:600;font-size:14px}
+
+  .layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);gap:20px;align-items:start}
+  @media (max-width:900px){.layout{grid-template-columns:1fr}}
+
+  .card{background:var(--cream);border-radius:var(--radius);padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .card + .card{margin-top:16px}
+  .card h2{font-size:22px;margin-bottom:12px;color:var(--pine)}
+  .board-card{padding:10px;background:linear-gradient(180deg,#f7f1e3,#efe6d2)}
+  #board{width:100%;height:auto;display:block}
+
+  .winner{display:none;background:linear-gradient(90deg,var(--red),#ff4d61);color:#fff;border-radius:var(--radius);padding:14px 18px;margin-bottom:16px;font-family:"Fredoka",sans-serif;font-size:22px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .winner.show{display:block}
+
+  .teams{display:grid;gap:10px}
+  .team{display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border-radius:12px;background:#fff;border:2px solid var(--line)}
+  .team.lead{border-color:var(--gold)}
+  .team .name{font-weight:800;font-size:17px;line-height:1.2}
+  .team .piece-name{color:var(--muted);font-size:13px;font-weight:600}
+  .team .pos{font-family:"Fredoka",sans-serif;font-size:22px;color:var(--red-dark);text-align:right;line-height:1}
+  .team .pos small{display:block;font-family:"Nunito",sans-serif;font-size:12px;color:var(--muted);font-weight:600}
+  .bar{grid-column:1/-1;height:8px;border-radius:99px;background:#f1e9da;overflow:hidden}
+  .bar > div{height:100%;border-radius:99px;background:repeating-linear-gradient(135deg,var(--red) 0 10px,#fff 10px 20px);transition:width .6s ease}
+
+  label{display:block;font-size:13px;font-weight:800;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.4px}
+  input,select{width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:none;border-color:var(--pine-3)}
+  .row{display:flex;gap:8px;align-items:flex-end}
+  .row > *{flex:1}
+  .btn{border:0;border-radius:10px;padding:11px 16px;font-weight:800;cursor:pointer;background:var(--pine-2);color:#fff;transition:transform .05s ease, background .2s}
+  .btn:hover{background:var(--pine-3)}
+  .btn:active{transform:translateY(1px)}
+  .btn.red{background:var(--red)}
+  .btn.red:hover{background:var(--red-dark)}
+  .btn.ghost{background:transparent;color:var(--pine-2);border:2px solid var(--line)}
+  .btn.big{font-size:20px;padding:12px 0;flex:1}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .msg{min-height:20px;font-size:14px;font-weight:700;margin-top:8px}
+  .msg.err{color:var(--red-dark)}
+  .msg.ok{color:var(--pine-3)}
+  .hint{font-size:13px;color:var(--muted);margin:6px 0 0}
+  .unlocked-head{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:#eef6f1;margin-bottom:6px}
+  .unlocked-head b{font-size:16px}
+
+  .log{list-style:none;padding:0;margin:0;max-height:300px;overflow:auto}
+  .log li{padding:8px 2px;border-bottom:1px dashed var(--line);font-size:14px}
+  .log li:last-child{border-bottom:0}
+  .log time{display:block;font-size:12px;color:var(--muted);font-weight:600}
+  .log .note{color:var(--muted);font-style:italic}
+  .empty{color:var(--muted);font-size:14px}
+
+  details.host{margin-top:16px}
+  details.host summary{cursor:pointer;color:var(--cream);font-weight:700;opacity:.8}
+  details.host .card{margin-top:10px}
+
+  /* Setup */
+  .setup{max-width:720px;margin:0 auto}
+  .count-pick{display:flex;gap:8px}
+  .count-pick button{flex:1}
+  .count-pick button.on{background:var(--red)}
+  .team-setup{display:grid;grid-template-columns:1.4fr 1.2fr .9fr;gap:10px;padding:12px;border:2px solid var(--line);border-radius:12px;margin-top:10px;background:#fff}
+  @media (max-width:640px){.team-setup{grid-template-columns:1fr}}
+  .team-setup h3{grid-column:1/-1;font-size:16px;color:var(--pine)}
+  .team-setup label{margin-top:0}
+
+  /* Board pieces */
+  .piece{transition:transform .7s cubic-bezier(.34,1.3,.5,1)}
+  .piece-inner{transition:transform .4s ease}
+  .loading{color:var(--cream);text-align:center;padding:80px 0;font-size:18px;font-weight:700}
+  footer{color:rgba(255,250,240,.6);font-size:13px;text-align:center;margin-top:26px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">Candy Cane Dash</h1>
+    <div id="conn" class="conn"><i></i><span>Connecting…</span></div>
+  </header>
+  <div id="demoBanner" class="demo-banner" hidden>
+    Demo mode: Firebase isn't set up yet, so moves are saved only on this device. Paste your Firebase config into index.html to share the game.
+  </div>
+
+  <div id="loading" class="loading">Loading the game…</div>
+
+  <!-- ============ SETUP VIEW ============ -->
+  <section id="setupView" class="setup" hidden>
+    <div class="card">
+      <h2>Set up a new game</h2>
+      <p class="hint" style="margin-top:0">Do this once. After you start, everyone with the link sees the same board, and it stays put between visits.</p>
+      <label>Number of teams</label>
+      <div class="count-pick" id="countPick">
+        <button class="btn" data-n="2">2 teams</button>
+        <button class="btn" data-n="3">3 teams</button>
+        <button class="btn" data-n="4">4 teams</button>
+      </div>
+      <div id="teamSetupRows"></div>
+      <label for="adminPin" style="margin-top:16px">Game host PIN</label>
+      <input id="adminPin" type="password" inputmode="numeric" autocomplete="off" placeholder="4–8 digits, for you only">
+      <p class="hint">The host PIN can move any piece and reset the game. Keep it different from the captain PINs.</p>
+      <div class="msg err" id="setupMsg"></div>
+      <button class="btn red" id="startBtn" style="width:100%;margin-top:6px;font-size:18px">Start the game</button>
+    </div>
+  </section>
+
+  <!-- ============ GAME VIEW ============ -->
+  <section id="gameView" hidden>
+    <div id="winner" class="winner"></div>
+    <div class="layout">
+      <div>
+        <div class="card board-card">
+          <svg id="board" viewBox="95 45 450 700" role="img" aria-label="Candy cane game board with 15 spaces">
+            <defs>
+              <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+                <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity=".35"/>
+              </filter>
+            </defs>
+            <path id="canePath" d="M400,612 L400,250 A115,115 0 0 0 170,250 L170,322" fill="none" stroke="none"/>
+            <g id="boardLayer"></g>
+            <g id="pieceLayer"></g>
+          </svg>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2>Standings</h2>
+          <div class="teams" id="teamList"></div>
+          <p class="hint" id="updatedAt"></p>
+        </div>
+
+        <div class="card">
+          <h2>Captain's corner</h2>
+          <div id="lockedPanel">
+            <label for="capTeam">Your team</label>
+            <select id="capTeam"></select>
+            <label for="capPin">Captain PIN</label>
+            <div class="row">
+              <input id="capPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Enter PIN">
+              <button class="btn" id="unlockBtn" style="flex:0 0 auto">Unlock</button>
+            </div>
+            <div class="msg" id="capMsg"></div>
+            <p class="hint">Not a captain? You don't need to do anything here. The board updates on its own.</p>
+          </div>
+          <div id="unlockedPanel" hidden>
+            <div class="unlocked-head">
+              <svg width="40" height="40" viewBox="-24 -24 48 48" id="unlockedIcon"></svg>
+              <div><b id="unlockedName"></b><div class="hint" style="margin:0" id="unlockedPos"></div></div>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn big ghost" id="backBtn" title="Move back one space">− 1</button>
+              <button class="btn big red" id="fwdBtn" title="Move forward one space">+ 1</button>
+            </div>
+            <label for="setSpace">Or move straight to a space</label>
+            <div class="row">
+              <select id="setSpace"></select>
+              <button class="btn" id="setBtn" style="flex:0 0 auto">Move</button>
+            </div>
+            <label for="moveNote">Note for the log (optional)</label>
+            <input id="moveNote" maxlength="120" placeholder="e.g. Won the cookie challenge">
+            <div class="msg" id="moveMsg"></div>
+            <button class="btn ghost" id="lockBtn" style="width:100%;margin-top:4px">Done: lock captain controls</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Move log</h2>
+          <ul class="log" id="log"></ul>
+        </div>
+      </div>
+    </div>
+
+    <details class="host">
+      <summary>Game host tools</summary>
+      <div class="card">
+        <p class="hint" style="margin-top:0">To move any team's piece, pick that team in Captain's corner and enter the host PIN. To start over, reset the game below.</p>
+        <label for="resetPin">Host PIN</label>
+        <div class="row">
+          <input id="resetPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Host PIN">
+          <button class="btn red" id="resetBtn" style="flex:0 0 auto">Reset game</button>
+        </div>
+        <div class="msg" id="resetMsg"></div>
+      </div>
+    </details>
+  </section>
+
+  <footer>Everyone with this link can watch. Only captains (with their PIN) can move their piece.</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $ = s => document.querySelector(s);
+  const FINISH = 15;
+
+  const PIECES = {
+    elf:         { label:"Christmas Elf",   color:"#1f8a4c" },
+    reindeer:    { label:"Reindeer",        color:"#8b5a2b" },
+    gingerbread: { label:"Gingerbread Man", color:"#c46a1f" },
+    snowman:     { label:"Snowman",         color:"#3a7bd5" }
+  };
+  const PIECE_ORDER = ["elf","reindeer","gingerbread","snowman"];
+
+  /* ---------- Piece artwork (drawn centered on 0,0, about 44px wide) ---------- */
+  function pieceArt(key){
+    const ring = PIECES[key].color;
+    const base = `<circle r="22" fill="#fff" stroke="${ring}" stroke-width="4"/>`;
+    switch(key){
+      case "elf": return base + `
+        <path d="M-9,-11 L-16,-6 L-9,-3 Z M9,-11 L16,-6 L9,-3 Z" fill="#f2c9a0"/>
+        <circle cx="0" cy="3" r="10" fill="#f6d2ae"/>
+        <circle cx="-3.5" cy="2" r="1.4" fill="#2b2b2b"/><circle cx="3.5" cy="2" r="1.4" fill="#2b2b2b"/>
+        <path d="M-4,7 Q0,10 4,7" stroke="#b3523a" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+        <circle cx="-6" cy="6" r="2" fill="#f3a3a3" opacity=".7"/><circle cx="6" cy="6" r="2" fill="#f3a3a3" opacity=".7"/>
+        <path d="M-11,-5 L11,-5 L5,-17 L12,-19 Z" fill="#1f8a4c"/>
+        <rect x="-12" y="-7" width="24" height="4" rx="2" fill="#d7192f"/>
+        <circle cx="12.5" cy="-19" r="3" fill="#fff" stroke="#ddd" stroke-width=".8"/>`;
+      case "reindeer": return base + `
+        <g stroke="#6b4420" stroke-width="2.4" fill="none" stroke-linecap="round">
+          <path d="M-5,-7 L-10,-17 M-8,-13 L-14,-14 M-10,-17 L-8,-20"/>
+          <path d="M5,-7 L10,-17 M8,-13 L14,-14 M10,-17 L8,-20"/>
+        </g>
+        <ellipse cx="-10" cy="-3" rx="4" ry="2.4" fill="#8b5a2b" transform="rotate(-25 -10 -3)"/>
+        <ellipse cx="10" cy="-3" rx="4" ry="2.4" fill="#8b5a2b" transform="rotate(25 10 -3)"/>
+        <ellipse cx="0" cy="3" rx="9" ry="11" fill="#a06a36"/>
+        <ellipse cx="0" cy="9" rx="6" ry="5" fill="#d9b48a"/>
+        <circle cx="-3.5" cy="0" r="1.5" fill="#2b2b2b"/><circle cx="3.5" cy="0" r="1.5" fill="#2b2b2b"/>
+        <circle cx="0" cy="8" r="2.6" fill="#3a2414"/>`;
+      case "gingerbread": return base + `
+        <g fill="#b8682a">
+          <circle cx="0" cy="-10" r="7"/>
+          <path d="M-6,-4 H6 L13,-1 Q15,2 12,3 L6,1 L7,10 L11,17 Q11,20 8,19 L2,12 H-2 L-8,19 Q-11,20 -11,17 L-7,10 L-6,1 L-12,3 Q-15,2 -13,-1 Z"/>
+        </g>
+        <circle cx="-2.5" cy="-11" r="1.2" fill="#fff"/><circle cx="2.5" cy="-11" r="1.2" fill="#fff"/>
+        <path d="M-3,-7.5 Q0,-5 3,-7.5" stroke="#fff" stroke-width="1.2" fill="none" stroke-linecap="round"/>
+        <circle cx="0" cy="0" r="1.4" fill="#d7192f"/><circle cx="0" cy="5" r="1.4" fill="#1f8a4c"/>
+        <path d="M-12,0.5 l1.5,-1.5 l1.5,1.5 M9,0.5 l1.5,-1.5 l1.5,1.5" stroke="#fff" stroke-width="1" fill="none"/>`;
+      case "snowman": return base + `
+        <circle cx="0" cy="9" r="9.5" fill="#fff" stroke="#9fb3c8" stroke-width="1.4"/>
+        <circle cx="0" cy="-4" r="7" fill="#fff" stroke="#9fb3c8" stroke-width="1.4"/>
+        <rect x="-7" y="-13" width="14" height="2.5" rx="1" fill="#222"/>
+        <rect x="-4.5" y="-21" width="9" height="9" rx="1" fill="#222"/>
+        <rect x="-4.5" y="-15" width="9" height="2" fill="#d7192f"/>
+        <circle cx="-2.4" cy="-5" r="1.1" fill="#222"/><circle cx="2.4" cy="-5" r="1.1" fill="#222"/>
+        <path d="M0,-3 L6,-2 L0,-1.4 Z" fill="#f08a24"/>
+        <path d="M-6,2.5 Q0,5 6,2.5" stroke="#d7192f" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+        <circle cx="0" cy="8" r="1.1" fill="#222"/><circle cx="0" cy="12" r="1.1" fill="#222"/>`;
+    }
+    return base;
+  }
+
+  /* ---------- Small helpers ---------- */
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  // Simple, consistent hash so PINs aren't stored as plain text. (Deters casual peeking; not bank-grade.)
+  function hashPin(pin){
+    const str = GAME_ID + ":" + String(pin).trim();
+    let h1 = 0xdeadbeef ^ 7, h2 = 0x41c6ce57 ^ 7;
+    for (let i = 0; i < str.length; i++){
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+  function fmtTime(ms){
+    if(!ms) return "";
+    return new Date(ms).toLocaleString(undefined,{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+  }
+  function setMsg(el, text, kind){ el.textContent = text||""; el.className = "msg" + (kind?(" "+kind):""); }
+  const ss = {
+    get(k){ try{ return sessionStorage.getItem(k); }catch(e){ return null; } },
+    set(k,v){ try{ sessionStorage.setItem(k,v); }catch(e){} },
+    del(k){ try{ sessionStorage.removeItem(k); }catch(e){} }
+  };
+
+  /* ---------- Connection indicator ---------- */
+  function setConn(state){
+    const el = $("#conn"), span = el.querySelector("span");
+    el.className = "conn " + state;
+    span.textContent = state==="live" ? "Live" : state==="demo" ? "Demo mode" : "Reconnecting…";
+  }
+
+  /* ---------- Storage: Firebase when configured, otherwise this device only ---------- */
+  function setPath(obj, path, val){
+    const parts = path.split("/"); let o = obj;
+    for(let i=0;i<parts.length-1;i++){
+      if(typeof o[parts[i]] !== "object" || o[parts[i]] === null) o[parts[i]] = {};
+      o = o[parts[i]];
+    }
+    const last = parts[parts.length-1];
+    if(val === null) delete o[last]; else o[last] = val;
+  }
+  function makeStore(){
+    const configured = FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && !/^PASTE/.test(FIREBASE_CONFIG.apiKey)
+                       && FIREBASE_CONFIG.databaseURL && !/^PASTE/.test(FIREBASE_CONFIG.databaseURL);
+    if(configured && window.firebase){
+      firebase.initializeApp(FIREBASE_CONFIG);
+      const db = firebase.database();
+      const ref = db.ref(GAME_ID);
+      return {
+        mode:"online",
+        subscribe(cb){
+          ref.on("value", s => cb(s.val()), err => {
+            $("#loading").textContent = "Couldn't read the game database. Check the Firebase rules (see setup guide). Details: " + err.message;
+          });
+          db.ref(".info/connected").on("value", s => setConn(s.val() ? "live" : "off"));
+        },
+        update(paths){ return ref.update(paths); },
+        set(val){ return ref.set(val); },
+        newKey(){ return ref.child("log").push().key; }
+      };
+    }
+    // Demo mode
+    $("#demoBanner").hidden = false;
+    const KEY = "ccd-demo-" + GAME_ID;
+    const listeners = [];
+    const read = () => { try{ return JSON.parse(localStorage.getItem(KEY)); }catch(e){ return memory; } };
+    let memory = null;
+    const write = v => { memory = v; try{ localStorage.setItem(KEY, JSON.stringify(v)); }catch(e){} listeners.forEach(cb => cb(v)); };
+    window.addEventListener("storage", e => { if(e.key === KEY) listeners.forEach(cb => cb(read())); });
+    return {
+      mode:"demo",
+      subscribe(cb){ listeners.push(cb); setConn("demo"); cb(read()); },
+      update(paths){ const v = read() || {}; Object.entries(paths).forEach(([p,val]) => setPath(v,p,val)); write(v); return Promise.resolve(); },
+      set(val){ write(val); return Promise.resolve(); },
+      newKey(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+    };
+  }
+
+  /* ---------- Board ---------- */
+  let spaces = [];
+  function buildBoard(){
+    const path = $("#canePath");
+    const total = path.getTotalLength(), seg = total / FINISH;
+    const D = path.getAttribute("d");
+    let h = "";
+    // outline + rounded red ends
+    h += `<path d="${D}" fill="none" stroke="#5c0a14" stroke-width="78" stroke-linecap="round" filter="url(#shadow)"/>`;
+    h += `<path d="${D}" fill="none" stroke="#d7192f" stroke-width="66" stroke-linecap="round"/>`;
+    spaces = [];
+    for(let i=0;i<FINISH;i++){
+      const red = i % 2 === 0;
+      h += `<path d="${D}" fill="none" stroke="${red ? "#d7192f" : "#ffffff"}" stroke-width="66"
+              stroke-dasharray="${seg} ${total}" stroke-dashoffset="${-i*seg}"/>`;
+      const m = (i+0.5)*seg;
+      const p = path.getPointAtLength(m);
+      const a = path.getPointAtLength(Math.max(0,m-1)), b = path.getPointAtLength(Math.min(total,m+1));
+      let dx = b.x-a.x, dy = b.y-a.y; const L = Math.hypot(dx,dy)||1; dx/=L; dy/=L;
+      const nx = -dy, ny = dx; // points to the outside of the cane
+      spaces.push({x:p.x, y:p.y, dx, dy, nx, ny});
+    }
+    // space numbers outside the cane
+    spaces.forEach((s,i) => {
+      const lx = s.x + s.nx*58, ly = s.y + s.ny*58;
+      const last = i === FINISH-1;
+      h += `<g transform="translate(${lx.toFixed(1)},${ly.toFixed(1)})">
+              <circle r="15" fill="${last ? "#f2b632" : "#fffaf0"}" stroke="#9e0f20" stroke-width="2.5"/>
+              <text y="5.5" text-anchor="middle" font-family="Fredoka, sans-serif" font-size="15" font-weight="700" fill="#9e0f20">${i+1}</text>
+            </g>`;
+    });
+    // Start pad
+    h += `<rect x="285" y="652" width="230" height="78" rx="20" fill="#0e3b2c" opacity=".9"/>
+          <text x="400" y="671" text-anchor="middle" font-family="Fredoka, sans-serif" font-size="14" font-weight="700" fill="#fffaf0" letter-spacing="3">START</text>`;
+    // Finish star
+    const end = spaces[FINISH-1];
+    const fx = 170, fy = 400;
+    h += `<g transform="translate(${fx},${fy})">
+            <path d="${starPath(30,13)}" fill="#f2b632" stroke="#9e6b00" stroke-width="2.5" stroke-linejoin="round"/>
+          </g>
+          <text x="${fx}" y="${fy+52}" text-anchor="middle" font-family="Fredoka, sans-serif" font-size="18" font-weight="700" fill="#9e0f20" letter-spacing="2">FINISH</text>`;
+    $("#boardLayer").innerHTML = h;
+  }
+  function starPath(R,r){
+    let d = "";
+    for(let i=0;i<10;i++){
+      const ang = -Math.PI/2 + i*Math.PI/5, rad = i%2 ? r : R;
+      d += (i?"L":"M") + (Math.cos(ang)*rad).toFixed(1) + "," + (Math.sin(ang)*rad).toFixed(1);
+    }
+    return d + "Z";
+  }
+
+  function piecePositions(teams){
+    // returns {teamId: {x,y,scale}}
+    const out = {}, byPos = {};
+    teams.forEach(t => { const p = t.position||0; (byPos[p] = byPos[p] || []).push(t); });
+    Object.entries(byPos).forEach(([pos, list]) => {
+      pos = +pos;
+      if(pos === 0){
+        list.forEach((t,i) => { out[t.id] = { x: 400 + (i-(list.length-1)/2)*52, y: 703, scale: 1 }; });
+        return;
+      }
+      const s = spaces[pos-1];
+      const n = list.length;
+      const offs = n===1 ? [[0,0]] : n===2 ? [[-15,0],[15,0]] : n===3 ? [[-14,-12],[14,-12],[0,13]] : [[-14,-14],[14,-14],[-14,14],[14,14]];
+      list.forEach((t,i) => {
+        const [a,b] = offs[i];
+        out[t.id] = { x: s.x + s.dx*a + s.nx*b, y: s.y + s.dy*a + s.ny*b, scale: n===1 ? 1.05 : .78 };
+      });
+    });
+    return out;
+  }
+
+  /* ---------- State + rendering ---------- */
+  let store, state = null, firstLoad = true;
+  const sortedTeams = () => state && state.teams
+      ? Object.entries(state.teams).map(([id,t]) => Object.assign({id}, t)).sort((a,b) => (a.order||0)-(b.order||0))
+      : [];
+  function winnerOf(teams){
+    const done = teams.filter(t => (t.position||0) >= FINISH && t.reachedFinishAt);
+    done.sort((a,b) => a.reachedFinishAt - b.reachedFinishAt);
+    return done[0] || null;
+  }
+
+  function render(){
+    $("#loading").hidden = true;
+    const hasGame = state && state.teams && Object.keys(state.teams).length >= 2;
+    $("#setupView").hidden = hasGame;
+    $("#gameView").hidden = !hasGame;
+    if(!hasGame){ renderSetup(); return; }
+    const teams = sortedTeams();
+
+    // pieces
+    const layer = $("#pieceLayer");
+    const pos = piecePositions(teams);
+    teams.forEach(t => {
+      let g = layer.querySelector(`[data-team="${t.id}"]`);
+      if(!g){
+        g = document.createElementNS("http://www.w3.org/2000/svg","g");
+        g.setAttribute("class","piece"); g.dataset.team = t.id;
+        g.innerHTML = `<title></title><g class="piece-inner" filter="url(#shadow)">${pieceArt(t.piece)}</g>`;
+        layer.appendChild(g);
+      }
+      g.querySelector("title").textContent = `${t.name} (${PIECES[t.piece].label}): ${t.position ? "space " + t.position : "start"}`;
+      const p = pos[t.id];
+      g.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      g.querySelector(".piece-inner").style.transform = `scale(${p.scale})`;
+    });
+    layer.querySelectorAll(".piece").forEach(g => { if(!state.teams[g.dataset.team]) g.remove(); });
+
+    // standings
+    const win = winnerOf(teams);
+    const best = Math.max(...teams.map(t => t.position||0));
+    $("#teamList").innerHTML = teams.map(t => {
+      const p = t.position||0;
+      const lead = p === best && p > 0;
+      return `<div class="team ${lead ? "lead" : ""}">
+        <svg width="52" height="52" viewBox="-25 -25 50 50">${pieceArt(t.piece)}</svg>
+        <div><div class="name">${esc(t.name)}${win && win.id===t.id ? " 🏆" : ""}</div><div class="piece-name">${esc(PIECES[t.piece].label)}</div></div>
+        <div class="pos">${p >= FINISH ? "Finished!" : p === 0 ? "Start" : p}<small>${p >= FINISH ? "" : p===0 ? "not moved yet" : "of " + FINISH}</small></div>
+        <div class="bar"><div style="width:${(p/FINISH*100).toFixed(1)}%"></div></div>
+      </div>`;
+    }).join("");
+    $("#updatedAt").textContent = state.updatedAt ? "Last move: " + fmtTime(state.updatedAt) : "";
+
+    // winner
+    const wEl = $("#winner");
+    if(win){ wEl.textContent = `🎉 ${win.name} (${PIECES[win.piece].label}) reached the top of the candy cane and wins! 🎉`; wEl.classList.add("show"); }
+    else wEl.classList.remove("show");
+
+    // captain select
+    const sel = $("#capTeam"), prev = sel.value;
+    sel.innerHTML = teams.map(t => `<option value="${t.id}">${esc(t.name)} (${esc(PIECES[t.piece].label)})</option>`).join("");
+    if(prev && state.teams[prev]) sel.value = prev;
+    renderUnlocked();
+
+    // log
+    const entries = state.log ? Object.values(state.log).sort((a,b) => b.at - a.at).slice(0,40) : [];
+    $("#log").innerHTML = entries.length ? entries.map(e => {
+      const t = state.teams[e.team]; const nm = t ? t.name : "A team";
+      const dir = e.to > e.from ? "moved forward" : "moved back";
+      const where = s => s===0 ? "Start" : "space " + s;
+      return `<li><time>${esc(fmtTime(e.at))}</time><b>${esc(nm)}</b> ${dir}: ${where(e.from)} → ${where(e.to)}${e.by==="host" ? " (by host)" : ""}${e.note ? ` <span class="note">“${esc(e.note)}”</span>` : ""}</li>`;
+    }).join("") : `<li class="empty">No moves yet. Every piece is at the start.</li>`;
+  }
+
+  /* ---------- Captain controls ---------- */
+  function unlockedTeam(){
+    const id = ss.get("ccd-unlocked-team");
+    return id && state && state.teams && state.teams[id] ? id : null;
+  }
+  function renderUnlocked(){
+    const id = unlockedTeam();
+    $("#lockedPanel").hidden = !!id;
+    $("#unlockedPanel").hidden = !id;
+    if(!id) return;
+    const t = state.teams[id], p = t.position||0;
+    $("#unlockedIcon").innerHTML = pieceArt(t.piece);
+    $("#unlockedName").textContent = `${t.name}${ss.get("ccd-unlocked-role")==="host" ? " (host)" : ""}`;
+    $("#unlockedPos").textContent = p === 0 ? "At the start" : p >= FINISH ? "At the finish!" : `On space ${p} of ${FINISH}`;
+    $("#backBtn").disabled = p <= 0;
+    $("#fwdBtn").disabled = p >= FINISH;
+    const sel = $("#setSpace");
+    const want = sel.value;
+    sel.innerHTML = Array.from({length:FINISH+1},(_,i) => `<option value="${i}">${i===0 ? "Start" : "Space " + i}${i===FINISH ? " (finish)" : ""}</option>`).join("");
+    sel.value = want !== "" && want != null ? want : String(p);
+  }
+  function tryUnlock(){
+    const id = $("#capTeam").value, pin = $("#capPin").value.trim(), msg = $("#capMsg");
+    if(!pin){ setMsg(msg,"Enter your captain PIN.","err"); return; }
+    const t = state.teams[id]; const h = hashPin(pin);
+    let role = null;
+    if(h === t.pinHash) role = "captain"; else if(h === state.adminPinHash) role = "host";
+    if(!role){ setMsg(msg,"That PIN doesn't match this team. Check you picked the right team.","err"); return; }
+    ss.set("ccd-unlocked-team", id); ss.set("ccd-unlocked-role", role);
+    $("#capPin").value = ""; setMsg(msg,"");
+    $("#setSpace").value = "";
+    renderUnlocked();
+  }
+  async function moveTo(to){
+    const id = unlockedTeam(); if(!id) return;
+    const t = state.teams[id], from = t.position||0;
+    to = Math.max(0, Math.min(FINISH, Math.round(to)));
+    const msg = $("#moveMsg");
+    if(to === from){ setMsg(msg,"Your piece is already there.","err"); return; }
+    const now = Date.now(), u = {};
+    u[`teams/${id}/position`] = to;
+    if(to >= FINISH && !t.reachedFinishAt) u[`teams/${id}/reachedFinishAt`] = now;
+    if(to < FINISH && t.reachedFinishAt) u[`teams/${id}/reachedFinishAt`] = null;
+    const entry = { team:id, from, to, at:now, by: ss.get("ccd-unlocked-role")==="host" ? "host" : "captain" };
+    const note = $("#moveNote").value.trim(); if(note) entry.note = note.slice(0,120);
+    u[`log/${store.newKey()}`] = entry;
+    u["updatedAt"] = now;
+    try{
+      await store.update(u);
+      $("#moveNote").value = ""; $("#setSpace").value = String(to);
+      setMsg(msg, to >= FINISH ? "You reached the finish! 🎉" : `Moved to ${to===0 ? "Start" : "space " + to}.`, "ok");
+      renderUnlocked();
+    }catch(e){ setMsg(msg,"The move didn't save: " + e.message,"err"); }
+  }
+
+  /* ---------- Setup ---------- */
+  let setupCount = 2;
+  function renderSetup(){
+    if(!$("#teamSetupRows").dataset.built){ buildSetupRows(); $("#teamSetupRows").dataset.built = "1"; }
+  }
+  function buildSetupRows(){
+    document.querySelectorAll("#countPick button").forEach(b => b.classList.toggle("on", +b.dataset.n === setupCount));
+    const old = Array.from(document.querySelectorAll(".team-setup")).map(r => ({
+      name: r.querySelector(".ts-name").value, piece: r.querySelector(".ts-piece").value, pin: r.querySelector(".ts-pin").value }));
+    let h = "";
+    for(let i=0;i<setupCount;i++){
+      const o = old[i] || {};
+      const piece = o.piece || PIECE_ORDER[i];
+      h += `<div class="team-setup">
+        <h3>Team ${i+1}</h3>
+        <div><label>Team name</label><input class="ts-name" maxlength="30" placeholder="e.g. The Jingle Bells" value="${esc(o.name||"")}"></div>
+        <div><label>Game piece</label><select class="ts-piece">${PIECE_ORDER.map(k => `<option value="${k}" ${k===piece?"selected":""}>${PIECES[k].label}</option>`).join("")}</select></div>
+        <div><label>Captain PIN</label><input class="ts-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="4–8 digits" value="${esc(o.pin||"")}"></div>
+      </div>`;
+    }
+    $("#teamSetupRows").innerHTML = h;
+  }
+  async function startGame(){
+    const msg = $("#setupMsg");
+    const rows = Array.from(document.querySelectorAll(".team-setup")).map(r => ({
+      name: r.querySelector(".ts-name").value.trim(), piece: r.querySelector(".ts-piece").value, pin: r.querySelector(".ts-pin").value.trim() }));
+    const admin = $("#adminPin").value.trim();
+    const pinOk = p => /^\d{4,8}$/.test(p);
+    if(rows.some(r => !r.name)) return setMsg(msg,"Give every team a name.","err");
+    if(new Set(rows.map(r => r.name.toLowerCase())).size !== rows.length) return setMsg(msg,"Each team needs a different name.","err");
+    if(new Set(rows.map(r => r.piece)).size !== rows.length) return setMsg(msg,"Each team needs a different game piece.","err");
+    if(rows.some(r => !pinOk(r.pin))) return setMsg(msg,"Captain PINs must be 4 to 8 digits.","err");
+    if(new Set(rows.map(r => r.pin)).size !== rows.length) return setMsg(msg,"Give each captain a different PIN.","err");
+    if(!pinOk(admin)) return setMsg(msg,"The host PIN must be 4 to 8 digits.","err");
+    if(rows.some(r => r.pin === admin)) return setMsg(msg,"The host PIN must be different from every captain PIN.","err");
+    const now = Date.now(), teams = {};
+    rows.forEach((r,i) => { teams["t"+(i+1)] = { name:r.name, piece:r.piece, pinHash:hashPin(r.pin), position:0, order:i+1 }; });
+    try{
+      $("#startBtn").disabled = true;
+      await store.set({ createdAt:now, updatedAt:now, adminPinHash:hashPin(admin), teams });
+      setMsg(msg,"");
+    }catch(e){ setMsg(msg,"Couldn't save the game: " + e.message,"err"); }
+    finally{ $("#startBtn").disabled = false; }
+  }
+
+  /* ---------- Reset ---------- */
+  let resetArmed = false, resetTimer;
+  async function resetGame(){
+    const msg = $("#resetMsg"), pin = $("#resetPin").value.trim();
+    if(hashPin(pin) !== state.adminPinHash){ setMsg(msg,"That isn't the host PIN.","err"); return; }
+    if(!resetArmed){
+      resetArmed = true; $("#resetBtn").textContent = "Click again to confirm";
+      setMsg(msg,"This erases every position and the move log for everyone.","err");
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => { resetArmed = false; $("#resetBtn").textContent = "Reset game"; setMsg(msg,""); }, 6000);
+      return;
+    }
+    resetArmed = false; $("#resetBtn").textContent = "Reset game";
+    ss.del("ccd-unlocked-team"); ss.del("ccd-unlocked-role");
+    $("#resetPin").value = ""; setMsg(msg,"");
+    try{ await store.set(null); }catch(e){ setMsg(msg,"Reset failed: " + e.message,"err"); }
+  }
+
+  /* ---------- Wire up ---------- */
+  document.title = GAME_TITLE;
+  $("#title").innerHTML = esc(GAME_TITLE).replace(/^(\S+)/, "<span>$1</span>");
+  buildBoard();
+  $("#countPick").addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; setupCount = +b.dataset.n; buildSetupRows(); });
+  $("#startBtn").addEventListener("click", startGame);
+  $("#unlockBtn").addEventListener("click", tryUnlock);
+  $("#capPin").addEventListener("keydown", e => { if(e.key === "Enter") tryUnlock(); });
+  $("#fwdBtn").addEventListener("click", () => moveTo((state.teams[unlockedTeam()].position||0) + 1));
+  $("#backBtn").addEventListener("click", () => moveTo((state.teams[unlockedTeam()].position||0) - 1));
+  $("#setBtn").addEventListener("click", () => moveTo(+$("#setSpace").value));
+  $("#lockBtn").addEventListener("click", () => { ss.del("ccd-unlocked-team"); ss.del("ccd-unlocked-role"); setMsg($("#moveMsg"),""); renderUnlocked(); });
+  $("#resetBtn").addEventListener("click", resetGame);
+
+  store = makeStore();
+  store.subscribe(val => { state = val; render(); firstLoad = false; });
+})();
+</script>
+</body>
+</html>
