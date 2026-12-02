@@ -17,7 +17,7 @@
    Until you do this, the game runs in DEMO MODE: it saves only on the
    device you are using and nobody else will see your moves.
    ===================================================================== */
-const firebaseConfig = {
+const FIREBASE_CONFIG = {
   apiKey: "AIzaSyAeecPtNMLGVu68BT-zMg5y_CX6N6kU9Kk",
   authDomain: "candy-cane-game.firebaseapp.com",
   databaseURL: "https://candy-cane-game-default-rtdb.firebaseio.com",
@@ -253,6 +253,18 @@ const GAME_ID = "candyCaneGame";
 </div>
 
 <script>
+function showFatal(text){
+  var el = document.getElementById("loading");
+  if(el){ el.hidden = false; el.style.color = "#ffd7dc"; el.textContent = "The game hit a problem: " + text; }
+}
+window.addEventListener("error", function(e){ showFatal(e.message || "unknown error"); });
+try{ window.FIREBASE_CONFIG_OBJ = (typeof FIREBASE_CONFIG !== "undefined") ? FIREBASE_CONFIG : (typeof firebaseConfig !== "undefined" ? firebaseConfig : undefined); }catch(e){}
+if(typeof GAME_TITLE === "undefined") window.GAME_TITLE = "Candy Cane Dash";
+if(typeof GAME_ID === "undefined") window.GAME_ID = "candyCaneGame";
+setTimeout(function(){
+  var el = document.getElementById("loading");
+  if(el && !el.hidden && /Loading/.test(el.textContent)) showFatal("no response from the database after 15 seconds. Check the databaseURL in index.html and the Rules tab in Firebase, or try another network (some work networks block Firebase).");
+}, 15000);
 (function(){
   "use strict";
   const $ = s => document.querySelector(s);
@@ -357,6 +369,7 @@ const GAME_ID = "candyCaneGame";
     if(val === null) delete o[last]; else o[last] = val;
   }
   function makeStore(){
+    const FIREBASE_CONFIG = (typeof window.FIREBASE_CONFIG_OBJ !== "undefined") ? window.FIREBASE_CONFIG_OBJ : null;
     const configured = FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && !/^PASTE/.test(FIREBASE_CONFIG.apiKey)
                        && FIREBASE_CONFIG.databaseURL && !/^PASTE/.test(FIREBASE_CONFIG.databaseURL);
     if(configured && window.firebase){
